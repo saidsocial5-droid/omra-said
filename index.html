@@ -1127,7 +1127,8 @@ function vAdhkar(){
   const total=cats.reduce((n,c)=>n+ADHKAR[c].length,0);
   const item=({a,k,i,cat})=>{const n=counts[k]||0, c=a.c||0, tip=a.x.startsWith('💡');
     return `<div class="dua" ${tip?'style="font-size:16px;border-color:var(--green2);background:var(--green3)"':''}>${c?`<button class="counter cnt ${n>=c?'done':''}" data-cnt="${esc(k)}" data-max="${c}">${n}/${c}</button>`:''}${esc(a.x)}<span class="src">${cat?`<b>${esc(cat)}</b> · `:''}${esc(a.s)}${a.mine?` · <a href="#" data-del="${i}" style="color:var(--red)">حذف</a>`:''}</span></div>`;};
-  return `<input class="search" id="dSearch" type="search" placeholder="🔎 ابحث في ${total} ذكراً ودعاءً…" value="${esc(q)}">
+  return `<a class="btn goldb sm" style="width:100%;margin-bottom:8px" target="_blank" rel="noopener" href="https://github.com/saidsocial5-droid/omra-said/raw/main/omra-said-adhkar.pdf">📄 تحميل كتيّب الأذكار PDF للطباعة</a>
+  <input class="search" id="dSearch" type="search" placeholder="🔎 ابحث في ${total} ذكراً ودعاءً…" value="${esc(q)}">
   ${q?'':`<div class="tabs">${cats.map(c=>`<button class="${c===cur?'on':''}" data-cat="${c}">${c}</button>`).join('')}</div>`}
   <div class="card">${!q&&cur==='أدعيتي الخاصة'?`<h2>أدعيتي ومن أوصاني بالدعاء</h2>
      <textarea id="myDua" rows="2" placeholder="مثال: الدعاء لأمي بالشفاء، لفلان بالتوفيق…"></textarea><div style="height:6px"></div><button id="addDua" class="btn sm">+ إضافة</button>`:''}
