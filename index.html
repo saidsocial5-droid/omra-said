@@ -1087,6 +1087,7 @@ function vHome(){
   ${chg.length?`<div class="card" style="border:2px solid var(--red)"><b style="color:var(--red)">⚠️ تغيير في موعد رحلتك ${esc(chg[0].no)}: ${chg[0].field} ${esc(chg[0].nw)}</b><br><button class="btn sm" data-go="travel" style="margin-top:6px">عرض التفاصيل</button></div>`:''}
   ${(d===null||d<1)?flightSummary():''}
   ${dayCard}
+  ${wxHomeCard()}
   <div class="card now-box"><h2>🧭 ماذا أفعل الآن؟</h2><p style="margin:0">${s.tip}</p>
     <p class="muted" style="margin:6px 0 0">الصلاة القادمة: <b>${s.next}</b> بعد ${AR(Math.floor(s.mins/60))} س ${AR(s.mins%60)} د — ${s.city}</p></div>
   <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🕌 مواقيت الصلاة — ${c.n}</h2>
@@ -1101,6 +1102,7 @@ function vHome(){
     <button class="btn light" data-go="more:maps">🗺️ الخرائط</button>
     <button class="btn light" data-go="travel">✈️ الطيران والفنادق</button>
     <button class="btn light" data-go="more:plan">📅 برنامج الرحلة</button>
+    <button class="btn light" data-go="more:weather">🌦️ الطقس</button>
     <button class="btn light" data-go="more:telecom">📶 شرائح الإنترنت</button>
     <button class="btn light" data-go="more:apps">📱 التطبيقات</button>
     <button class="btn light" data-go="travel:airport">🛂 خطوات المطار</button>
@@ -1182,12 +1184,75 @@ function vPlaces(){
     <button class="btn sm ${v?'goldb':'light'}" data-visit="${esc(p.n)}">${v?'✓ زُرته':'تمت الزيارة؟'}</button></div></div></div></div>`;}).join('')}`;
 }
 
+
+/* ================== الطقس (Open-Meteo، مجاني بلا مفتاح) ================== */
+const WX_CITIES=[
+  {k:'azrou', n:'أزرو', lat:33.4342, lng:-5.2213, tz:'Africa/Casablanca', when:'الخروج والعودة: 9 و23 دجنبر', dates:['2026-12-09','2026-12-23']},
+  {k:'rabat', n:'الرباط (المطار)', lat:34.0511, lng:-6.7515, tz:'Africa/Casablanca', when:'الإقلاع 9 دجنبر — الوصول 23 دجنبر', dates:['2026-12-09','2026-12-23']},
+  {k:'medina', n:'المدينة المنورة', lat:24.4672, lng:39.6111, tz:'Asia/Riyadh', when:'من 10 إلى 13 دجنبر', dates:['2026-12-10','2026-12-11','2026-12-12','2026-12-13']},
+  {k:'mecca', n:'مكة المكرمة', lat:21.4225, lng:39.8262, tz:'Asia/Riyadh', when:'من 13 إلى 23 دجنبر', dates:['2026-12-13','2026-12-14','2026-12-15','2026-12-16','2026-12-17','2026-12-18','2026-12-19','2026-12-20','2026-12-21','2026-12-22','2026-12-23']}
+];
+const WX_CODE=c=>c===0?['☀️','صحو']:c<=2?['🌤️','غائم جزئياً']:c===3?['☁️','غائم']:c<=48?['🌫️','ضباب']:c<=57?['🌦️','رذاذ']:c<=67?['🌧️','مطر']:c<=77?['🌨️','ثلج']:c<=82?['🌧️','زخات مطر']:c<=86?['🌨️','زخات ثلج']:['⛈️','عواصف رعدية'];
+const WX_DAY=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+let wxBusy=false;
+function loadWeather(mode){
+  const c=S.get('wx',null); if(wxBusy) return; if(mode==='silent' && c && Date.now()-c.t<3*3600e3) return;
+  wxBusy=true;
+  const q=k=>WX_CITIES.map(x=>x[k]).join(',');
+  const url='https://api.open-meteo.com/v1/forecast?latitude='+q('lat')+'&longitude='+q('lng')+'&timezone='+encodeURIComponent(q('tz'))+
+    '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=16';
+  fetch(url).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(j=>{
+    const arr=Array.isArray(j)?j:[j]; const data={};
+    WX_CITIES.forEach((x,i)=>{ data[x.k]=arr[i]; });
+    const first=!S.get('wx',null); S.set('wx',{t:Date.now(),data}); wxBusy=false;
+    if(mode!=='silent') toast('تم تحديث الطقس ✓');
+    if((mode!=='silent'||first) && (view==='home' || (view==='more'&&sub.more==='weather'))) render();
+  }).catch(()=>{ wxBusy=false; if(mode!=='silent') toast('تعذّر جلب الطقس — تحقق من الإنترنت'); });
+}
+function wxDayRow(d,i,isTrip){ const [ic,lb]=WX_CODE(d.weather_code[i]); const dt=new Date(d.time[i]+'T00:00:00');
+  const pr=d.precipitation_probability_max?d.precipitation_probability_max[i]:null;
+  return `<div class="prayer" style="${isTrip?'background:var(--gold2);border-radius:8px;padding:4px 6px':''}"><span>${WX_DAY[dt.getDay()]} ${dt.getDate()}/${dt.getMonth()+1} ${isTrip?'✈️':''}</span>
+    <span>${ic} ${lb}${pr!=null&&pr>=20?' · 💧'+pr+'%':''}</span><span dir="ltr"><b>${Math.round(d.temperature_2m_max[i])}°</b> / ${Math.round(d.temperature_2m_min[i])}°</span></div>`; }
+function wxAdvice(k,mx,mn){
+  if(k==='azrou') return mn<=2?'🧥 بارد جداً في أزرو: ملابس شتوية للطريق، واحذر الجليد أو الثلج على الطريق صباحاً.':'🧥 خذ سترة دافئة للطريق.';
+  if(k==='rabat') return '🧥 الجو معتدل إلى بارد ليلاً عند الإقلاع والوصول.';
+  if(k==='medina') return mn<=14?'🧣 ليالي المدينة باردة: سترة وجوارب، خاصة لصلاة الفجر.':'🌙 الليل لطيف والنهار دافئ.';
+  return mx>=32?'☀️ حار نهاراً: مظلة وماء، والطواف ليلاً أو بعد العصر أخفّ.':'🌤️ دافئ نهاراً ومعتدل ليلاً، مناسب للطواف.';
+}
+function vWeather(){
+  const c=S.get('wx',null);
+  const head=`<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🌦️ الطقس</h2><button class="btn sm" id="wxRefresh">↻ تحديث</button></div>
+    <p class="muted" style="margin:6px 0 0">${c?'آخر تحديث: '+new Date(c.t).toLocaleString('fr-MA',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' — يعمل دون إنترنت بآخر نسخة محفوظة.':'يحتاج اتصالاً بالإنترنت أول مرة.'} التوقعات متاحة 16 يوماً مقدماً، والأيام المظلَّلة ✈️ هي أيام رحلتك في كل مدينة حسب برنامجك.</p></div>`;
+  if(!c) return head+`<div class="card"><p>جارٍ جلب الطقس...</p></div>`;
+  return head+WX_CITIES.map(x=>{ const w=c.data[x.k]; if(!w||!w.daily) return '';
+    const cu=w.current||{}, [ic,lb]=WX_CODE(cu.weather_code||0), d=w.daily;
+    const tripIdx=d.time.map((t,i)=>x.dates.includes(t)?i:-1).filter(i=>i>=0);
+    const show=d.time.map((t,i)=>i).filter(i=>i<7||tripIdx.includes(i));
+    const mx=tripIdx.length?Math.max(...tripIdx.map(i=>d.temperature_2m_max[i])):d.temperature_2m_max[0];
+    const mn=tripIdx.length?Math.min(...tripIdx.map(i=>d.temperature_2m_min[i])):d.temperature_2m_min[0];
+    return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${x.n}</h2><span class="pill">${x.when}</span></div>
+      <div class="row" style="align-items:center;gap:12px;margin:8px 0"><div style="font-size:40px">${ic}</div><div><div class="big" dir="ltr" style="text-align:right">${Math.round(cu.temperature_2m)}°</div>
+      <div class="muted">${lb} — الإحساس ${Math.round(cu.apparent_temperature)}° · رطوبة ${cu.relative_humidity_2m}% · رياح ${Math.round(cu.wind_speed_10m)} كم/س</div></div></div>
+      ${tripIdx.length?`<p style="margin:4px 0"><b>أيام رحلتك المتاحة:</b> بين <span dir="ltr">${Math.round(mn)}°</span> و<span dir="ltr">${Math.round(mx)}°</span></p>`:`<p class="muted" style="margin:4px 0">أيام رحلتك أبعد من 16 يوماً — ستظهر توقعاتها لاحقاً.</p>`}
+      <div class="warn" style="margin:6px 0">${wxAdvice(x.k,mx,mn)}</div>
+      ${show.map(i=>wxDayRow(d,i,tripIdx.includes(i))).join('')}
+      <div class="row" style="margin-top:6px"><a class="btn light sm" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent('طقس '+x.n.split(' (')[0])}">🔎 تفاصيل أكثر</a></div></div>`;
+  }).join('')+`<p class="muted" style="text-align:center">المصدر: Open-Meteo</p>`;
+}
+function wxHomeCard(){
+  const c=S.get('wx',null); if(!c) return '';
+  const cell=x=>{ const w=c.data[x.k]; if(!w||!w.current) return ''; const [ic]=WX_CODE(w.current.weather_code);
+    return `<div style="text-align:center;flex:1;min-width:70px"><div style="font-size:24px">${ic}</div><b dir="ltr">${Math.round(w.current.temperature_2m)}°</b><div class="muted" style="font-size:13px">${x.n.split(' (')[0]}</div></div>`; };
+  return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🌦️ الطقس الآن</h2><button class="btn light sm" data-go="more:weather">التوقعات</button></div>
+    <div class="row" style="margin-top:8px">${WX_CITIES.map(cell).join('')}</div></div>`;
+}
 function vMore(){
   const t=sub.more;
-  const tabs=[['apps','📱 التطبيقات'],['telecom','📶 الاتصالات'],['plan','📅 برنامج الرحلة'],['tips','⭐ نصائح ذهبية'],['maps','🗺️ الخرائط'],['tasbih','📿 السبحة'],['pack','🎒 التجهيز'],['notes','📝 مذكرات'],['settings','⚙️ الإعدادات']];
+  const tabs=[['weather','🌦️ الطقس'],['apps','📱 التطبيقات'],['telecom','📶 الاتصالات'],['plan','📅 برنامج الرحلة'],['tips','⭐ نصائح ذهبية'],['maps','🗺️ الخرائط'],['tasbih','📿 السبحة'],['pack','🎒 التجهيز'],['notes','📝 مذكرات'],['settings','⚙️ الإعدادات']];
   let body='';
   if(t==='apps'){ body=vApps(); }
   else if(t==='telecom'){ body=vTelecom(); loadTelecom('silent'); }
+  else if(t==='weather'){ body=vWeather(); loadWeather('silent'); }
   else if(t==='plan'){ const plan=buildPlan(), d=tripDay();
     body=`<div class="card"><h2>برنامج ${AR(plan.length)} يوماً</h2><p class="muted">برنامج مقترح قابل للتعديل من الإعدادات (عدد الأيام وترتيب المدينتين).</p>
     ${plan.map((p,i)=>`<div class="day ${d===i+1?'today':''}"><b>اليوم ${AR(i+1)}${settings.start?' — '+dateOf(i):''}</b> <span class="pill">${p.city}</span><div>${esc(p.t)}</div><div class="muted">${esc(p.d)}</div></div>`).join('')}</div>`;
@@ -1257,6 +1322,7 @@ function bind(){
   on('[data-visit]','click',e=>{const v=S.get('visited',{}),n=e.currentTarget.dataset.visit; v[n]=!v[n]; S.set('visited',v); render();});
   on('[data-more]','click',e=>{sub.more=e.currentTarget.dataset.more; render();});
   on('[data-mc]','click',e=>{S.set('mapCity',e.currentTarget.dataset.mc); render();});
+  on('#wxRefresh','click',()=>loadWeather('manual'));
   on('#saveHotel','click',()=>{S.set('hotel_'+S.get('mapCity','mecca'),$('#hotel').value.trim()); toast('تم الحفظ'); render();});
   on('#tsRing','click',()=>{const n=S.get('tasbih',0)+1,tg=S.get('tasbihTarget',33); S.set('tasbih',n); vib(n%tg===0?[120,60,120]:15); render();});
   on('[data-tg]','click',e=>{S.set('tasbihTarget',+e.currentTarget.dataset.tg); render();});
@@ -1314,7 +1380,7 @@ if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   }).catch(()=>{});
 }
 
-applyTrip(); hdr(); render(); setTimeout(()=>{loadTelecom('silent'); loadFlightsDB();},3000);
+applyTrip(); hdr(); render(); setTimeout(()=>{loadTelecom('silent'); loadFlightsDB(); loadWeather('silent');},3000);
 setInterval(()=>{ if(view==='home' && !document.activeElement.matches('input,textarea,select')) render(); }, 60000);
 </script>
 </body>
